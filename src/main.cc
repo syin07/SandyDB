@@ -4,6 +4,7 @@
 
 #include "coding.h"
 #include "memtable.h"
+#include "wal.h"
 
 int main() {
   MemTable mt;
@@ -45,6 +46,9 @@ int main() {
   assert(EncodePut("aa", "").size() == 11);
   assert(EncodePut("my key", "hello\nput a 99").size() == 29);
 
+  // [1][4][1][4][1] [1][4][1][4][1] [1][4][1][4][1] [1][4][1]
+  // 11 11 11 6
+  // 39
   std::string record = EncodePut("a", "1") + EncodePut("b", "2") +
                        EncodePut("a", "3") + EncodeDelete("b");
   size_t pos = 0;
@@ -54,8 +58,9 @@ int main() {
     pos = cur.next_pos;
     decode_results.push_back(cur);
   }
-  std::cout << decode_results[0].key << " " << decode_results[0].value.value()
-            << "\n";
+  // std::cout << decode_results[0].key << " " <<
+  // decode_results[0].value.value()
+  //           << "\n";
   assert(decode_results[0].type == RecordType::kPut &&
          decode_results[0].key == "a" &&
          decode_results[0].value.value() == "1");
@@ -68,6 +73,29 @@ int main() {
   assert(decode_results[3].type == RecordType::kDelete &&
          decode_results[3].key == "b" &&
          decode_results[3].value == std::nullopt);
+
+  for (size_t i = 1; i <= record.size(); i++) {
+    std::string cut = record.substr(0, i);
+    MemTable mt;
+    Replay(cut, mt);
+
+    if (i == record.size()) {
+      assert(mt.Get("a").value == "3");
+      assert(mt.Get("b").status == GetStatus::kDeleted);
+    } else if (i >= 33) {
+      assert(mt.Get("a").value == "3");
+      assert(mt.Get("b").value == "2");
+    } else if (i >= 22) {
+      assert(mt.Get("a").value == "1");
+      assert(mt.Get("b").value == "2");
+    } else if (i >= 11) {
+      assert(mt.Get("a").value == "1");
+      assert(mt.Get("b").status == GetStatus::kNotFound);
+    } else {
+      assert(mt.Get("a").status == GetStatus::kNotFound);
+      assert(mt.Get("b").status == GetStatus::kNotFound);
+    }
+  }
 
   std::cout << "All assertions passed!" << "\n";
 }

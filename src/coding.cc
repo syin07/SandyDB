@@ -30,6 +30,10 @@ std::string ReadString(const std::string& in, size_t pos, uint32_t len) {
   return in.substr(pos, len);
 }
 
+bool CheckLength(const std::string& in, size_t pos, uint32_t len) {
+  return in.size() - pos >= len;
+}
+
 std::string EncodePut(const std::string& key, const std::string& value) {
   std::string out{};
   AppendRecordType(out, RecordType::kPut);
@@ -53,22 +57,31 @@ std::string EncodeDelete(const std::string& key) {
 
 DecodeResult Decode(const std::string& record, size_t pos) {
   DecodeResult out{};
-  RecordType type = ReadRecordType(record, pos);
+  RecordType type;
+  if (!CheckLength(record, pos, sizeof(type))) return out;
+  type = ReadRecordType(record, pos);
   pos += sizeof(type);
-  uint32_t sz = ReadU32(record, pos);
+  uint32_t sz;
+  if (!CheckLength(record, pos, sizeof(sz))) return out;
+  sz = ReadU32(record, pos);
   pos += sizeof(sz);
-  std::string key = ReadString(record, pos, sz);
+  std::string key;
+  if (!CheckLength(record, pos, sz)) return out;
+  key = ReadString(record, pos, sz);
   pos += sz;
   out.type = type;
   out.key = key;
-  out.next_pos = pos;
   if (type == RecordType::kPut) {
+    if (!CheckLength(record, pos, sizeof(sz))) return out;
     sz = ReadU32(record, pos);
     pos += sizeof(sz);
-    std::string value = ReadString(record, pos, sz);
+    std::string value;
+    if (!CheckLength(record, pos, sz)) return out;
+    value = ReadString(record, pos, sz);
     pos += sz;
     out.value = value;
-    out.next_pos = pos;
   }
+  out.next_pos = pos;
+  out.status = DecodeStatus::kSuccess;
   return out;
 }

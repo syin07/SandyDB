@@ -6,7 +6,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 
-add_executable(sandydb src/main.cc src/memtable.cc src/coding.cc)
+add_executable(sandydb src/main.cc src/memtable.cc src/coding.cc src/wal.cc)
 
 target_compile_options(sandydb PRIVATE -Wall -Wextra)
 target_compile_options(sandydb PRIVATE -fsanitize=address,undefined)

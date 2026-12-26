@@ -7,7 +7,10 @@
 
 enum class RecordType : uint8_t { kPut = 1, kDelete = 2 };
 
+enum class DecodeStatus { kSuccess, kIncomplete };
+
 struct DecodeResult {
+  DecodeStatus status{DecodeStatus::kIncomplete};
   RecordType type{RecordType::kPut};
   std::string key;
   std::optional<std::string> value;
