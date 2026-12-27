@@ -1,10 +1,82 @@
 #include <cassert>
+#include <filesystem>
+#include <fstream>
 #include <iostream>
 #include <vector>
 
 #include "coding.h"
+#include "db.h"
 #include "memtable.h"
 #include "wal.h"
+
+void TestReopen() {
+  std::string path{"test.log"};
+  std::filesystem::remove(path);
+
+  {
+    DB db(path);
+    bool ok = db.Put("a", "1");
+    assert(ok);
+    ok = db.Put("b", "2");
+    assert(ok);
+    ok = db.Delete("b");
+    assert(ok);
+  }
+
+  {
+    DB db(path);
+    std::optional<std::string> res = db.Get("a");
+    assert(res.value() == "1");
+    res = db.Get("b");
+    assert(!res);
+  }
+}
+
+void TestHalfWrittenRecord() {
+  std::string path{"test.log"};
+  std::filesystem::remove(path);
+
+  {
+    DB db(path);
+    bool ok = db.Put("aaa", "abc");
+    assert(ok);
+  }
+
+  {
+    std::ofstream file(path, std::ios::binary | std::ios::app);
+    file << EncodePut("a", "1234").substr(0, 5);
+  }
+
+  {
+    DB db(path);
+    bool ok = db.Put("b", "1");
+    assert(ok);
+  }
+  {
+    DB db(path);
+    assert(db.Get("aaa") == "abc");
+    assert(db.Get("b") == "1");
+  }
+}
+
+void TestNewlineByte() {
+  std::string path{"test.log"};
+  std::filesystem::remove(path);
+
+  {
+    DB db(path);
+    bool ok = db.Put("aaa\naaa", "1");
+    assert(ok);
+    ok = db.Put("b", "2");
+    assert(ok);
+  }
+
+  {
+    DB db(path);
+    assert(db.Get("aaa\naaa") == "1");
+    assert(db.Get("b") == "2");
+  }
+}
 
 int main() {
   MemTable mt;
@@ -96,6 +168,10 @@ int main() {
       assert(mt.Get("b").status == GetStatus::kNotFound);
     }
   }
+
+  TestReopen();
+  TestHalfWrittenRecord();
+  TestNewlineByte();
 
   std::cout << "All assertions passed!" << "\n";
 }
