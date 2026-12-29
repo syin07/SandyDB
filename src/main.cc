@@ -78,6 +78,8 @@ void TestNewlineByte() {
   }
 }
 
+void TestCrc() { assert(Crc32c("123456789") == 0xE3069283); }
+
 int main() {
   MemTable mt;
 
@@ -111,12 +113,12 @@ int main() {
   result = mt.Get("b");
   assert(result.status == GetStatus::kDeleted);
 
-  assert(EncodeDelete("ab").size() == 7);
-  assert(EncodeDelete("ab")[1] == 2);
+  assert(EncodeDelete("ab").size() == 11);
+  assert(EncodeDelete("ab")[5] == 2);
 
-  assert(EncodePut("aa", "aaa").size() == 14);
-  assert(EncodePut("aa", "").size() == 11);
-  assert(EncodePut("my key", "hello\nput a 99").size() == 29);
+  assert(EncodePut("aa", "aaa").size() == 18);
+  assert(EncodePut("aa", "").size() == 15);
+  assert(EncodePut("my key", "hello\nput a 99").size() == 33);
 
   // [1][4][1][4][1] [1][4][1][4][1] [1][4][1][4][1] [1][4][1]
   // 11 11 11 6
@@ -172,6 +174,7 @@ int main() {
   TestReopen();
   TestHalfWrittenRecord();
   TestNewlineByte();
+  TestCrc();
 
   std::cout << "All assertions passed!" << "\n";
 }

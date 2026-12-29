@@ -13,6 +13,10 @@ void AppendRecordType(std::string& out, RecordType type) {
   out.append(reinterpret_cast<const char*>(&tp), sizeof(tp));
 }
 
+void AppendCrc(std::string& out, uint32_t crc) {
+  out.append(reinterpret_cast<const char*>(&crc), sizeof(crc));
+}
+
 uint32_t ReadU32(const std::string& in, size_t pos) {
   uint32_t out;
   std::memcpy(&out, in.data() + pos, 4);
@@ -35,28 +39,39 @@ bool CheckLength(const std::string& in, size_t pos, uint32_t len) {
 }
 
 std::string EncodePut(const std::string& key, const std::string& value) {
-  std::string out{};
-  AppendRecordType(out, RecordType::kPut);
+  std::string out{}, data{};
+  AppendRecordType(data, RecordType::kPut);
   uint32_t key_sz = key.size();
   uint32_t value_sz = value.size();
-  AppendU32(out, key_sz);
-  out.append(key);
+  AppendU32(data, key_sz);
+  data.append(key);
   AppendU32(out, value_sz);
-  out.append(value);
+  data.append(value);
+  uint32_t crc = Crc32c(data);
+  AppendCrc(out, crc);
+  out.append(data);
   return out;
 }
 
 std::string EncodeDelete(const std::string& key) {
-  std::string out{};
-  AppendRecordType(out, RecordType::kDelete);
+  std::string out{}, data{};
+  AppendRecordType(data, RecordType::kDelete);
   uint32_t sz = key.size();
-  AppendU32(out, sz);
-  out.append(key);
+  AppendU32(data, sz);
+  data.append(key);
+  uint32_t crc = Crc32c(data);
+  AppendCrc(out, crc);
+  out.append(data);
   return out;
 }
 
 DecodeResult Decode(const std::string& record, size_t pos) {
   DecodeResult out{};
+  uint32_t crc;
+  if (!CheckLength(record, pos, sizeof(crc))) return out;
+  crc = ReadU32(record, pos);
+  pos += sizeof(crc);
+  size_t pos_after_crc = pos;
   RecordType type;
   if (!CheckLength(record, pos, sizeof(type))) return out;
   type = ReadRecordType(record, pos);
@@ -81,7 +96,23 @@ DecodeResult Decode(const std::string& record, size_t pos) {
     pos += sz;
     out.value = value;
   }
+  // Check if crc is correct
+  if (crc != Crc32c(record.substr(pos_after_crc, pos))) {
+    out.status = DecodeStatus::kCorrupt;
+    return out;
+  }
   out.next_pos = pos;
   out.status = DecodeStatus::kSuccess;
   return out;
+}
+
+uint32_t Crc32c(const std::string& data) {
+  uint32_t crc = 0xFFFFFFFF;
+  for (unsigned char byte : data) {
+    crc ^= byte;
+    for (int i = 0; i < 8; i++) {
+      crc = (crc & 1) ? (crc >> 1) ^ 0x82F63B78 : crc >> 1;
+    }
+  }
+  return ~crc;
 }
