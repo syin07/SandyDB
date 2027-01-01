@@ -2,6 +2,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <string>
 #include <vector>
 
 #include "coding.h"
@@ -80,7 +81,7 @@ void TestNewlineByte() {
 
 void TestCrc() { assert(Crc32c("123456789") == 0xE3069283); }
 
-int main() {
+void TestMt() {
   MemTable mt;
 
   mt.Put("a", "1");
@@ -119,16 +120,19 @@ int main() {
   assert(EncodePut("aa", "aaa").size() == 18);
   assert(EncodePut("aa", "").size() == 15);
   assert(EncodePut("my key", "hello\nput a 99").size() == 33);
+}
+void TestDecode() {
+  // [4][1][4][1][4][1] [4][1][4][1][4][1] [4][1][4][1][4][1] [4][1][4][1]
+  // 15 15 15 10
+  // 55
 
-  // [1][4][1][4][1] [1][4][1][4][1] [1][4][1][4][1] [1][4][1]
-  // 11 11 11 6
-  // 39
   std::string record = EncodePut("a", "1") + EncodePut("b", "2") +
                        EncodePut("a", "3") + EncodeDelete("b");
   size_t pos = 0;
   std::vector<DecodeResult> decode_results;
   while (pos < record.size()) {
     DecodeResult cur = Decode(record, pos);
+    assert(cur.status == DecodeStatus::kSuccess);
     pos = cur.next_pos;
     decode_results.push_back(cur);
   }
@@ -156,13 +160,13 @@ int main() {
     if (i == record.size()) {
       assert(mt.Get("a").value == "3");
       assert(mt.Get("b").status == GetStatus::kDeleted);
-    } else if (i >= 33) {
+    } else if (i >= 45) {
       assert(mt.Get("a").value == "3");
       assert(mt.Get("b").value == "2");
-    } else if (i >= 22) {
+    } else if (i >= 30) {
       assert(mt.Get("a").value == "1");
       assert(mt.Get("b").value == "2");
-    } else if (i >= 11) {
+    } else if (i >= 15) {
       assert(mt.Get("a").value == "1");
       assert(mt.Get("b").status == GetStatus::kNotFound);
     } else {
@@ -170,11 +174,28 @@ int main() {
       assert(mt.Get("b").status == GetStatus::kNotFound);
     }
   }
+}
 
+void TestBitFlip() {
+  std::string record = EncodePut("a", "2");
+  int length = record.size();
+  for (int byte = 0; byte < length; byte++) {
+    for (int bit = 0; bit < 8; bit++) {
+      std::string flipped = record;
+      flipped[byte] ^= (1 << bit);
+      assert(Decode(flipped, 0).status != DecodeStatus::kSuccess);
+    }
+  }
+}
+
+int main() {
+  TestMt();
   TestReopen();
   TestHalfWrittenRecord();
   TestNewlineByte();
   TestCrc();
+  TestDecode();
+  TestBitFlip();
 
   std::cout << "All assertions passed!" << "\n";
 }

@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <cstring>
+#include <iostream>
 #include <string>
 
 void AppendU32(std::string& out, uint32_t n) {
@@ -45,7 +46,7 @@ std::string EncodePut(const std::string& key, const std::string& value) {
   uint32_t value_sz = value.size();
   AppendU32(data, key_sz);
   data.append(key);
-  AppendU32(out, value_sz);
+  AppendU32(data, value_sz);
   data.append(value);
   uint32_t crc = Crc32c(data);
   AppendCrc(out, crc);
@@ -97,7 +98,7 @@ DecodeResult Decode(const std::string& record, size_t pos) {
     out.value = value;
   }
   // Check if crc is correct
-  if (crc != Crc32c(record.substr(pos_after_crc, pos))) {
+  if (crc != Crc32c(record.substr(pos_after_crc, pos - pos_after_crc))) {
     out.status = DecodeStatus::kCorrupt;
     return out;
   }
